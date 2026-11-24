@@ -40,7 +40,7 @@ class RefreshUseCase:
             # Posible reutilización de un refresh ya rotado.
             reused = await self._ctx.sessions.get_by_previous_refresh_hash(provided_hash)
             if reused is not None:
-                await self._ctx.sessions.revoke_all_for_user(reused.user_id)
+                await self._ctx.sessions.revoke(reused.id)
                 await audit(
                     self._ctx,
                     event_type="refresh",
@@ -51,7 +51,7 @@ class RefreshUseCase:
                     outcome="reuse_detected",
                     context={"session": str(reused.id)},
                 )
-                raise TokenReuseDetectedError("refresh reutilizado; sesiones revocadas")
+                raise TokenReuseDetectedError("refresh reutilizado; sesión revocada")
             await audit(
                 self._ctx,
                 event_type="refresh",
@@ -94,7 +94,7 @@ class RefreshUseCase:
             + timedelta(seconds=self._ctx.settings.refresh_token_ttl_seconds),
         )
         if not rotated:
-            await self._ctx.sessions.revoke_all_for_user(session.user_id)
+            await self._ctx.sessions.revoke(session.id)
             await audit(
                 self._ctx,
                 event_type="refresh",
@@ -105,7 +105,7 @@ class RefreshUseCase:
                 outcome="reuse_detected",
                 context={"session": str(session.id)},
             )
-            raise TokenReuseDetectedError("refresh reutilizado; sesiones revocadas")
+            raise TokenReuseDetectedError("refresh reutilizado; sesión revocada")
 
         access = self._ctx.token_provider.issue_access_token(
             user_id=user.id,

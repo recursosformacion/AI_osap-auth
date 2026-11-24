@@ -165,8 +165,8 @@ class RefreshTokenGrantUseCase:
         if session is None:
             reused = await self._ctx.sessions.get_by_previous_refresh_hash(provided_hash)
             if reused is not None:
-                await self._ctx.sessions.revoke_all_for_user(reused.user_id)
-                raise TokenReuseDetectedError("refresh reutilizado; sesiones revocadas")
+                await self._ctx.sessions.revoke(reused.id)
+                raise TokenReuseDetectedError("refresh reutilizado; sesión revocada")
             raise InvalidTokenError("refresh token inválido")
 
         if session.client_id != client.client_id:
@@ -190,8 +190,8 @@ class RefreshTokenGrantUseCase:
             + timedelta(seconds=self._ctx.settings.refresh_token_ttl_seconds),
         )
         if not rotated:
-            await self._ctx.sessions.revoke_all_for_user(session.user_id)
-            raise TokenReuseDetectedError("refresh reutilizado; sesiones revocadas")
+            await self._ctx.sessions.revoke(session.id)
+            raise TokenReuseDetectedError("refresh reutilizado; sesión revocada")
 
         access = self._ctx.token_provider.issue_access_token(
             user_id=user.id,

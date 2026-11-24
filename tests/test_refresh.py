@@ -31,6 +31,7 @@ async def _login(ctx) -> str:
 async def test_refresh_rotates_and_reuse_detected() -> None:
     ctx, _ = make_context()
     first_refresh = await _login(ctx)
+    other_device_refresh = await _login(ctx)
 
     refreshed = await RefreshUseCase(ctx).execute(
         refresh_token=first_refresh, ip=None, user_agent=None
@@ -38,15 +39,20 @@ async def test_refresh_rotates_and_reuse_detected() -> None:
     assert refreshed.access_token
     assert refreshed.refresh_token != first_refresh
 
-    # Reutilizar el refresh ya rotado debe detectarse como reuso y revocar sesiones.
+    # Reutilizar el refresh ya rotado se detecta como reuso y revoca esa sesión,
+    # pero no las demás sesiones del usuario (otros dispositivos/clientes).
     with pytest.raises(TokenReuseDetectedError):
         await RefreshUseCase(ctx).execute(refresh_token=first_refresh, ip=None, user_agent=None)
 
-    # Todas las sesiones del usuario quedaron revocadas.
     sessions = await ctx.sessions.list_for_user(
         next(iter(ctx.users._users.values())).id  # noqa: SLF001
     )
-    assert all(s.revoked_at is not None for s in sessions)
+    assert sum(1 for s in sessions if s.revoked_at is not None) == 1
+    # La otra sesión sigue siendo válida.
+    other = await RefreshUseCase(ctx).execute(
+        refresh_token=other_device_refresh, ip=None, user_agent=None
+    )
+    assert other.access_token
 
 
 async def test_refresh_invalid_token() -> None:
@@ -117,7 +123,7 @@ async def test_refresh_doble_consumo_concurrente_solo_uno_gana() -> None:
     assert len(errs) == 1
     assert isinstance(errs[0], TokenReuseDetectedError)
 
-    # Ante el doble consumo, todas las sesiones del usuario quedan revocadas.
+    # Ante el doble consumo, solo se revoca la sesión en disputa.
     user = next(iter(ctx.users._users.values()))  # noqa: SLF001
-    for session in await ctx.sessions.list_for_user(user.id):
-        assert session.revoked_at is not None
+    sessions = await ctx.sessions.list_for_user(user.id)
+    assert sum(1 for session in sessions if session.revoked_at is not None) == 1
