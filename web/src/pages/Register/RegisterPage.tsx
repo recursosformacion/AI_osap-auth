@@ -44,6 +44,10 @@ export function RegisterPage() {
   const [done, setDone] = useState(false)
 
   const { run, submitting, error } = useSubmission(async () => {
+    if (name.trim().length < 2) {
+      setFieldError('Indica tu nombre y apellidos')
+      return
+    }
     if (!isValidEmail(email)) {
       setFieldError('Introduce un email válido')
       return
@@ -58,7 +62,7 @@ export function RegisterPage() {
       return
     }
     setFieldError(null)
-    await authApi.register({ email, password, name: name.trim() || undefined })
+    await authApi.register({ email, password, name: name.trim() })
     setDone(true)
   })
 
@@ -66,7 +70,8 @@ export function RegisterPage() {
     return (
       <AuthLayout title="Cuenta creada" subtitle="Un último paso" embedded={embedded}>
         <div className="alert alert-success" role="status">
-          Hemos creado tu cuenta. Comprueba tu correo electrónico para activarla.
+          Hemos creado tu cuenta. Comprueba tu correo electrónico para activarla;
+          si no lo ves, revisa la carpeta de spam o correo no deseado.
         </div>
         <div className="actions">
           <Link className="btn btn-primary" to={loginTarget}>
@@ -92,8 +97,9 @@ export function RegisterPage() {
           name="name"
           value={name}
           onChange={setName}
-          placeholder="Tu nombre (opcional)"
+          placeholder="Tu nombre completo"
           autoComplete="name"
+          required
         />
         <FormField
           label="Email"

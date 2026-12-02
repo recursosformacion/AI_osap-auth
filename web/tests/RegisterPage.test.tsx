@@ -32,6 +32,7 @@ describe('RegisterPage', () => {
     const user = userEvent.setup()
     renderRegister()
 
+    await user.type(screen.getByLabelText('Nombre'), 'Test User')
     await user.type(screen.getByLabelText('Email'), 'a@b.com')
     await user.type(screen.getByLabelText('Contraseña'), 'secret-password')
     await user.type(screen.getByLabelText('Confirmar contraseña'), 'other-password')
@@ -50,6 +51,7 @@ describe('RegisterPage', () => {
     const user = userEvent.setup()
     renderRegister()
 
+    await user.type(screen.getByLabelText('Nombre'), 'Test User')
     await user.type(screen.getByLabelText('Email'), 'a@b.com')
     await user.type(screen.getByLabelText('Contraseña'), 'secret-password')
     await user.type(screen.getByLabelText('Confirmar contraseña'), 'secret-password')
@@ -58,6 +60,12 @@ describe('RegisterPage', () => {
     expect(
       await screen.findByText(/Comprueba tu correo electrónico para activarla/),
     ).toBeInTheDocument()
-    expect(registerMock).toHaveBeenCalledWith({ email: 'a@b.com', password: 'secret-password' })
+    expect(registerMock).toHaveBeenCalledWith({
+      email: 'a@b.com',
+      password: 'secret-password',
+      name: 'Test User',
+    })
   })
 })
+
+

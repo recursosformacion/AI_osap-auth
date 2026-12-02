@@ -52,10 +52,11 @@ export function PrivacyPage() {
       ) : (
         <p className="panel-sub">
           Aún no has elegido nickname.{' '}
-          <Link to="/auth/account/onboarding">Completa tu alta</Link> para poder publicarte.
+          <Link to="/auth/onboarding">Completa tu alta</Link> para poder publicarte.
         </p>
       )}
       {error && <p className="error">{error}</p>}
     </div>
   )
 }
+

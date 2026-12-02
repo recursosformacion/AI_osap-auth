@@ -44,6 +44,7 @@ class CompleteOnboardingUseCase:
         self,
         *,
         user_id: uuid.UUID,
+        name: str,
         nickname: str,
         terms_version: str,
         privacy_version: str,
@@ -85,6 +86,7 @@ class CompleteOnboardingUseCase:
         )
 
         now = datetime.now(UTC)
+        user.name = name.strip()
         user.nickname = nickname.strip()
         user.nickname_norm = norm
         if phone is not None:

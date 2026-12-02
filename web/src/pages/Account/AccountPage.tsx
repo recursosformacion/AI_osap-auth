@@ -85,7 +85,7 @@ export function AccountPage() {
           <p className="panel-sub">
             Elige tu nickname para poder aparecer en la lista pública de colaboradores.
           </p>
-          <Link className="btn btn-primary btn-sm" to="/auth/account/onboarding">
+          <Link className="btn btn-primary btn-sm" to="/auth/onboarding">
             Completar alta
           </Link>
         </section>
@@ -270,4 +270,5 @@ export function AccountPage() {
     </div>
   )
 }
+
 

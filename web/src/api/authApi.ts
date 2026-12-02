@@ -71,6 +71,7 @@ export const authApi = {
     return httpClient.get<LegalCurrent>('/auth/legal/current')
   },
   completeOnboarding(input: {
+    name: string
     nickname: string
     terms_version: string
     privacy_version: string

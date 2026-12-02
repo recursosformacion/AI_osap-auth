@@ -284,6 +284,7 @@ async def complete_onboarding(
     """Nickname (handle único) + aceptación de ToS y Privacidad, en una operación atómica."""
     result = await CompleteOnboardingUseCase(ctx).execute(
         user_id=uuid.UUID(user["sub"]),
+        name=body.name,
         nickname=body.nickname,
         terms_version=body.terms_version,
         privacy_version=body.privacy_version,

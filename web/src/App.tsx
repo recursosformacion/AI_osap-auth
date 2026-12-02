@@ -34,6 +34,16 @@ export function App() {
       <Route path="/auth/reset-password" element={<ResetPasswordPage />} />
       <Route path="/auth/logout" element={<LogoutPage />} />
 
+      {/* Alta/onboarding: pantalla propia, sin la navegación de cuenta. */}
+      <Route
+        path="/auth/onboarding"
+        element={
+          <ProtectedRoute>
+            <OnboardingPage />
+          </ProtectedRoute>
+        }
+      />
+
       {/* Área de cuenta (protegida) */}
       <Route
         path="/auth/account"
@@ -44,7 +54,7 @@ export function App() {
         }
       >
         <Route index element={<AccountPage />} />
-        <Route path="onboarding" element={<OnboardingPage />} />
+        <Route path="onboarding" element={<Navigate to="/auth/onboarding" replace />} />
         <Route path="entity" element={<EntityPage />} />
         <Route path="entity-requests" element={<EntityRequestsPage />} />
         <Route path="phone" element={<PhonePage />} />

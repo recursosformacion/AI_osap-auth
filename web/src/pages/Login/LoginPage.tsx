@@ -65,6 +65,8 @@ export function LoginPage() {
 
   const [mode, setMode] = useState<Mode>(searchParams.get("mode") === "register" ? "register" : "login")
   const [fieldError, setFieldError] = useState<string | null>(null)
+  const [resendMessage, setResendMessage] = useState<string | null>(null)
+  const [resending, setResending] = useState(false)
   const [socialProviders, setSocialProviders] = useState<string[]>([])
   const [returnTo, setReturnTo] = useState<string | null>(null)
 
@@ -99,6 +101,26 @@ export function LoginPage() {
   const socialQuery = oidcSearch(searchParams)
   const apiBase = getBaseUrl().replace(/\/$/, '')
 
+  const resendVerification = async (address: string) => {
+    if (!isValidEmail(address)) {
+      setFieldError('Introduce el email de la cuenta para reenviar la verificación')
+      return
+    }
+    setResending(true)
+    setFieldError(null)
+    setResendMessage(null)
+    try {
+      await authApi.resendVerification(address)
+      setResendMessage(
+        'Si la cuenta existe y sigue pendiente, te hemos reenviado el correo. Revisa también spam.',
+      )
+    } catch {
+      setFieldError('No se pudo solicitar el reenvío. Inténtalo de nuevo en un minuto.')
+    } finally {
+      setResending(false)
+    }
+  }
+
   const { run: runLogin, submitting: submittingLogin, error: loginError } = useSubmission(
     async () => {
       if (!isValidEmail(email)) {
@@ -114,7 +136,7 @@ export function LoginPage() {
       const me = await authApi.getMe()
       if (me.onboarding?.required) {
         // Gate legal en el flujo de autorización: completar onboarding antes de emitir el code.
-        navigate('/auth/account/onboarding', {
+        navigate('/auth/onboarding', {
           state: oidc ? { authorize: oidc } : undefined,
           replace: true,
         })
@@ -143,6 +165,10 @@ export function LoginPage() {
 
   const { run: runRegister, submitting: submittingRegister, error: registerError } = useSubmission(
     async () => {
+      if (name.trim().length < 2) {
+        setFieldError('Indica tu nombre y apellidos')
+        return
+      }
       if (!isValidEmail(regEmail)) {
         setFieldError('Introduce un email válido')
         return
@@ -157,7 +183,7 @@ export function LoginPage() {
         return
       }
       setFieldError(null)
-      await authApi.register({ email: regEmail, password: regPassword, name: name.trim() || undefined })
+      await authApi.register({ email: regEmail, password: regPassword, name: name.trim() })
       setMode('registered')
     },
   )
@@ -178,9 +204,21 @@ export function LoginPage() {
     return (
       <AuthLayout title={title} subtitle={subtitle} embedded={Boolean(oidc)}>
         <div className="alert alert-success" role="status">
-          Hemos creado tu cuenta. Te enviaremos un email para activarla.
+          Hemos creado tu cuenta. Te hemos enviado un email para activarla; si no lo
+          ves, revisa la carpeta de spam o correo no deseado.
         </div>
+        {resendMessage ? (
+          <div className="alert alert-success" role="status">{resendMessage}</div>
+        ) : null}
         <div className="actions">
+          <button
+            className="btn btn-outline"
+            type="button"
+            disabled={resending}
+            onClick={() => void resendVerification(regEmail)}
+          >
+            {resending ? 'Reenviando…' : 'Reenviar verificación'}
+          </button>
           <button className="btn btn-primary" type="button" onClick={() => setMode('login')}>
             Volver a iniciar sesión
           </button>
@@ -226,6 +264,20 @@ export function LoginPage() {
               </button>
             </div>
           </form>
+
+          {resendMessage ? (
+            <div className="alert alert-success" role="status">{resendMessage}</div>
+          ) : null}
+          <div className="stack" style={{ marginTop: 10 }}>
+            <button
+              type="button"
+              className="link"
+              disabled={resending}
+              onClick={() => void resendVerification(email)}
+            >
+              {resending ? 'Reenviando…' : '¿No has recibido la verificación? Reenviar'}
+            </button>
+          </div>
 
           {socialProviders.length > 0 ? (
             <div className="stack" style={{ marginTop: 16 }}>
@@ -274,8 +326,9 @@ export function LoginPage() {
             name="name"
             value={name}
             onChange={setName}
-            placeholder="Tu nombre (opcional)"
+            placeholder="Tu nombre completo"
             autoComplete="name"
+            required
           />
           <FormField
             label="Email"
@@ -318,3 +371,5 @@ export function LoginPage() {
     </AuthLayout>
   )
 }
+
+

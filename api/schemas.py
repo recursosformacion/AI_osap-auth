@@ -242,6 +242,7 @@ class OnboardingRequest(BaseModel):
     pertenece a una entidad ya registrada (`entity_id`).
     """
 
+    name: str = Field(min_length=2, max_length=120)
     nickname: str = Field(min_length=3, max_length=30)
     terms_version: str
     privacy_version: str

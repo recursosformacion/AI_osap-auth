@@ -31,7 +31,7 @@ def _auth(token: str) -> dict[str, str]:
 def _onboard(app: TestClient, token: str, nickname: str) -> object:
     return app.post(
         "/auth/onboarding",
-        json={"nickname": nickname, "terms_version": TERMS, "privacy_version": PRIVACY},
+        json={"name": "Test User", "nickname": nickname, "terms_version": TERMS, "privacy_version": PRIVACY},
         headers=_auth(token),
     )
 
@@ -78,7 +78,7 @@ def test_new_user_requires_onboarding(app: TestClient) -> None:
 def test_onboarding_requires_auth(app: TestClient) -> None:
     r = app.post(
         "/auth/onboarding",
-        json={"nickname": "mgarcia", "terms_version": TERMS, "privacy_version": PRIVACY},
+        json={"name": "Test User", "nickname": "mgarcia", "terms_version": TERMS, "privacy_version": PRIVACY},
     )
     assert r.status_code == 401
 
@@ -88,6 +88,7 @@ def test_onboarding_success_and_me_reflects_it(app: TestClient) -> None:
     r = _onboard(app, token, "mgarcia")
     assert r.status_code == 200, r.text
     body = r.json()
+    assert body["name"] == "Test User"
     assert body["nickname"] == "mgarcia"
     assert body["onboarding"]["required"] is False
     assert body["onboarding"]["terms_accepted"] is True
@@ -117,7 +118,7 @@ def test_onboarding_stale_legal_version_409(app: TestClient) -> None:
     token = _login(app, "stale@example.com")
     r = app.post(
         "/auth/onboarding",
-        json={"nickname": "staleuser", "terms_version": "1999-01-01", "privacy_version": PRIVACY},
+        json={"name": "Test User", "nickname": "staleuser", "terms_version": "1999-01-01", "privacy_version": PRIVACY},
         headers=_auth(token),
     )
     assert r.status_code == 409
@@ -146,3 +147,4 @@ def test_freshly_created_user_requires_onboarding() -> None:
         email_lookup="x", email_cipher=b"c", password_hash="", key_version=1, name="X"
     )
     assert user.onboarding_required(terms_version=TERMS, privacy_version=PRIVACY) is True
+
