@@ -98,6 +98,38 @@ export function LoginPage() {
       })
   }, [])
 
+  // SSO silencioso: si el usuario ya tiene sesión en osap-auth (p. ej. desde OSAP App)
+  // y otra app del ecosistema (Chorus, etc.) abre /auth/login?embed=1&client_id=...,
+  // completamos la autorización automáticamente sin pedir credenciales de nuevo.
+  useEffect(() => {
+    if (!oidc) return
+    if (searchParams.get('prompt') === 'login') return
+    if (!authStorage.getAccessToken() && !authStorage.getRefreshToken()) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const me = await authApi.getMe()
+        if (cancelled) return
+        if (me.onboarding?.required) {
+          navigate('/auth/onboarding', { state: { authorize: oidc }, replace: true })
+          return
+        }
+        const res = await authApi.completeAuthorization(oidc)
+        if (cancelled) return
+        const url = new URL(res.redirect_uri)
+        url.searchParams.set('code', res.code)
+        if (res.state) url.searchParams.set('state', res.state)
+        window.location.replace(url.toString())
+      } catch {
+        // Sesión expirada o no válida: mostrar el formulario de login normal.
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const socialQuery = oidcSearch(searchParams)
   const apiBase = getBaseUrl().replace(/\/$/, '')
 
