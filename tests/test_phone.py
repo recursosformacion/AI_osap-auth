@@ -25,6 +25,7 @@ def _auth(token: str) -> dict[str, str]:
 
 def _onboard(app: TestClient, token: str, nickname: str, phone: str | None = None) -> object:
     payload: dict[str, object] = {
+        "name": f"Usuario {nickname}",
         "nickname": nickname,
         "terms_version": TERMS,
         "privacy_version": PRIVACY,

@@ -43,6 +43,7 @@ def _setup_user(app: TestClient) -> dict:
         "/auth/onboarding",
         headers={"Authorization": f"Bearer {tokens['access_token']}"},
         json={
+            "name": "OIDC User",
             "nickname": "oidc-user",
             "terms_version": "2026-10-01",
             "privacy_version": "2026-10-01",

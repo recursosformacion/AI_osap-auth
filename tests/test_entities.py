@@ -37,6 +37,7 @@ def _onboard(
     send_email: bool = True,
 ) -> object:
     payload: dict[str, object] = {
+        "name": f"Usuario {nickname}",
         "nickname": nickname,
         "terms_version": TERMS,
         "privacy_version": PRIVACY,
