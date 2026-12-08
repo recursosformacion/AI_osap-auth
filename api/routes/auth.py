@@ -8,7 +8,7 @@ import hmac
 import os
 import uuid
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
 from api.dependencies import (
@@ -18,6 +18,7 @@ from api.dependencies import (
     get_ctx,
     require_role,
 )
+from api.sso_cookie import SSO_COOKIE_NAME, clear_sso_cookie, read_sso_session, set_sso_cookie
 from api.schemas import (
     AdminCreateUserRequest,
     AdminEntityCreate,
@@ -165,6 +166,7 @@ async def resend_verification(
 @router.post("/login", response_model=LoginResponse)
 async def login(
     body: LoginRequest,
+    response: Response,
     ctx: AuthContext = Depends(get_ctx),
     ip: str | None = Depends(client_ip),
     ua: str | None = Depends(client_user_agent),
@@ -175,6 +177,18 @@ async def login(
         audience=body.audience,
         ip=ip,
         user_agent=ua,
+    )
+    claims = ctx.token_provider.verify_access_token(
+        result.access_token,
+        expected_audience=body.audience or ctx.settings.audience,
+    )
+    set_sso_cookie(
+        response,
+        ctx,
+        user_id=uuid.UUID(result.user_id),
+        session_id=uuid.UUID(str(claims["jti"])),
+        roles=list(result.roles),
+        email_verified=bool(result.email_verified),
     )
     return LoginResponse(
         access_token=result.access_token,
@@ -227,7 +241,9 @@ async def logout(
         ip=ip,
         user_agent=ua,
     )
-    return JSONResponse({"message": "sesión cerrada"})
+    res = JSONResponse({"message": "sesión cerrada"})
+    clear_sso_cookie(res, ctx)
+    return res
 
 
 @router.post("/logout-all", status_code=200)
@@ -238,7 +254,61 @@ async def logout_all(
     ua: str | None = Depends(client_user_agent),
 ) -> JSONResponse:
     await LogoutAllUseCase(ctx).execute(user_id=uuid.UUID(user["sub"]), ip=ip, user_agent=ua)
-    return JSONResponse({"message": "todas las sesiones cerradas"})
+    res = JSONResponse({"message": "todas las sesiones cerradas"})
+    clear_sso_cookie(res, ctx)
+    return res
+
+
+@router.get("/session", status_code=200)
+async def get_sso_session(
+    request: Request,
+    ctx: AuthContext = Depends(get_ctx),
+) -> JSONResponse:
+    """Comprueba la cookie HttpOnly `osap_sso` (24h) para SSO silencioso entre subdominios."""
+    found = await read_sso_session(request, ctx)
+    if found is None:
+        res = JSONResponse({"authenticated": False})
+        if request.cookies.get(SSO_COOKIE_NAME):
+            clear_sso_cookie(res, ctx)
+        return res
+    user, _claims = found
+    me = await GetMeUseCase(ctx).execute(user.id)
+    if me.onboarding_required:
+        return JSONResponse({"authenticated": False})
+    return JSONResponse(
+        {
+            "authenticated": True,
+            "user_id": str(user.id),
+            "name": user.name,
+            "email": user.email,
+            "roles": list(user.roles),
+        }
+    )
+
+
+@router.post("/sso/logout", status_code=200)
+async def sso_logout(
+    request: Request,
+    ctx: AuthContext = Depends(get_ctx),
+    ip: str | None = Depends(client_ip),
+    ua: str | None = Depends(client_user_agent),
+) -> JSONResponse:
+    """Cierra la sesión SSO compartida usando la cookie HttpOnly (sin requerir Bearer)."""
+    found = await read_sso_session(request, ctx)
+    if found is not None:
+        user, claims = found
+        try:
+            await LogoutUseCase(ctx).execute(
+                session_id=uuid.UUID(str(claims["jti"])),
+                user_id=user.id,
+                ip=ip,
+                user_agent=ua,
+            )
+        except Exception:
+            pass
+    res = JSONResponse({"message": "sesión SSO cerrada"})
+    clear_sso_cookie(res, ctx)
+    return res
 
 
 @router.get("/sessions", response_model=list[SessionInfo])

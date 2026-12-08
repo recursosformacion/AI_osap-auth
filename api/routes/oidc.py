@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
 from api.dependencies import current_user, get_ctx
+from api.sso_cookie import read_sso_session, set_sso_cookie
 from application.context import AuthContext
 from application.use_cases.oidc_authorize import (
     CompleteAuthorizationUseCase,
@@ -75,6 +76,24 @@ async def authorize(
         )
     except OAuthError as exc:
         return _error_response(exc)
+    if params.get("prompt") != "login":
+        sso = await read_sso_session(request, ctx)
+        if sso is not None:
+            sso_user, _claims = sso
+            try:
+                completed = await CompleteAuthorizationUseCase(ctx).execute(
+                    auth_request, sso_user.id
+                )
+                qs: dict[str, str] = {"code": completed.code}
+                if completed.state:
+                    qs["state"] = completed.state
+                sep = "&" if "?" in completed.redirect_uri else "?"
+                return RedirectResponse(
+                    f"{completed.redirect_uri}{sep}{urllib.parse.urlencode(qs)}",
+                    status_code=302,
+                )
+            except (OAuthError, OnboardingRequiredError):
+                pass
     return RedirectResponse(auth_request.login_url, status_code=302)
 
 
@@ -115,13 +134,22 @@ async def authorize_complete(
                 "privacy_version": ctx.settings.privacy_version,
             },
         )
-    return JSONResponse(
+    res = JSONResponse(
         {
             "redirect_uri": result.redirect_uri,
             "code": result.code,
             "state": result.state,
         }
     )
+    set_sso_cookie(
+        res,
+        ctx,
+        user_id=uuid.UUID(str(user["sub"])),
+        session_id=uuid.UUID(str(user["jti"])),
+        roles=list(user.get("roles") or ["user"]),
+        email_verified=bool(user.get("email_verified", False)),
+    )
+    return res
 
 
 def _error_code(exc: OAuthClientNotFoundError | OAuthError) -> str:

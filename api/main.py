@@ -26,12 +26,13 @@ APP_VERSION = "1.0.0"
 
 def _add_middleware(app: FastAPI, cors_origins: list[str]) -> None:
     if cors_origins:
+        allow_creds = "*" not in cors_origins
         app.add_middleware(
             CORSMiddleware,
             allow_origins=cors_origins,
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
             allow_headers=["Authorization", "Content-Type"],
-            allow_credentials=False,
+            allow_credentials=allow_creds,
         )
 
 
