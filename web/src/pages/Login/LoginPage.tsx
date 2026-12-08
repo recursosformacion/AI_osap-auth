@@ -98,12 +98,16 @@ export function LoginPage() {
       })
   }, [])
 
-  // SSO silencioso: si el usuario ya tiene sesión en osap-auth (p. ej. desde OSAP App)
-  // y otra app del ecosistema (Chorus, etc.) abre /auth/login?embed=1&client_id=...,
-  // completamos la autorización automáticamente sin pedir credenciales de nuevo.
+  // SSO silencioso: si el usuario ya tiene sesión válida y completa en osap-auth
+  // (p. ej. entrando a Chorus desde OSAP App), completamos la autorización sin pedir
+  // credenciales de nuevo. Si se pide `prompt=login` (inicio de sesión explícito) o
+  // el perfil está incompleto (onboarding pendiente), siempre pedimos autenticación.
   useEffect(() => {
     if (!oidc) return
-    if (searchParams.get('prompt') === 'login') return
+    if (searchParams.get('prompt') === 'login') {
+      authStorage.clear()
+      return
+    }
     if (!authStorage.getAccessToken() && !authStorage.getRefreshToken()) return
     let cancelled = false
     void (async () => {
@@ -111,7 +115,9 @@ export function LoginPage() {
         const me = await authApi.getMe()
         if (cancelled) return
         if (me.onboarding?.required) {
-          navigate('/auth/onboarding', { state: { authorize: oidc }, replace: true })
+          // Nunca saltar silenciosamente a "Completar datos" para una sesión antigua:
+          // el usuario debe autenticarse explícitamente antes de completar su ficha.
+          authStorage.clear()
           return
         }
         const res = await authApi.completeAuthorization(oidc)

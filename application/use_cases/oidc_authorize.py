@@ -83,6 +83,8 @@ class ValidateAuthorizeRequestUseCase:
                 state=state,
             )
 
+        prompt = (params.get("prompt") or "").strip() or None
+
         return AuthorizationRequest(
             client_id=client_id,
             redirect_uri=redirect_uri,
@@ -93,7 +95,14 @@ class ValidateAuthorizeRequestUseCase:
             code_challenge=code_challenge,
             code_challenge_method=code_challenge_method,
             login_url=self._build_login_url(
-                client, redirect_uri, scope, state, nonce, code_challenge, code_challenge_method
+                client,
+                redirect_uri,
+                scope,
+                state,
+                nonce,
+                code_challenge,
+                code_challenge_method,
+                prompt,
             ),
         )
 
@@ -106,6 +115,7 @@ class ValidateAuthorizeRequestUseCase:
         nonce: str | None,
         code_challenge: str | None,
         code_challenge_method: str | None,
+        prompt: str | None = None,
     ) -> str:
         query = {
             "client_id": client.client_id,
@@ -122,6 +132,8 @@ class ValidateAuthorizeRequestUseCase:
             query["code_challenge"] = code_challenge
         if code_challenge_method:
             query["code_challenge_method"] = code_challenge_method
+        if prompt:
+            query["prompt"] = prompt
         base = self._ctx.settings.web_base_url.rstrip("/")
         return f"{base}/auth/login?{urllib.parse.urlencode(query)}"
 
