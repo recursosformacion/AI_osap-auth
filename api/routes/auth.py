@@ -578,6 +578,7 @@ async def update_me(
         actor=user["sub"],
         ip=ip,
         user_agent=ua,
+        auto_generate_nickname_if_missing=True,
     )
     return UserMeResponse(**result)
 

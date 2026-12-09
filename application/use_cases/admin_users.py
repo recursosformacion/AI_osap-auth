@@ -10,6 +10,7 @@ from typing import Any
 from application.audit import audit
 from application.context import AuthContext
 from application.identity_emails import nickname_assigned_email
+from application.use_cases.nickname_helper import generate_unique_nickname
 from application.use_cases.entity_helpers import membership_infos
 from domain.entities.user import ALL_ROLES, User, UserStatus
 from domain.exceptions import EmailTakenError, NicknameTakenError, UserNotFoundError
@@ -120,6 +121,7 @@ class AdminUpdateUserUseCase:
         nickname: str | None = None, phone: str | None = None,
         news_opt_in: bool | None = None, news_language: str | None = None,
         news_languages: list[str] | None = None, news_topics: list[str] | None = None,
+        auto_generate_nickname_if_missing: bool = False,
     ) -> dict[str, Any]:
         user = await self._ctx.users.get_by_id(user_id)
         if user is None or user.status == UserStatus.DELETED:
@@ -150,14 +152,28 @@ class AdminUpdateUserUseCase:
         if nickname is not None:
             cleaned = nickname.strip()
             if not cleaned:
-                user.nickname = None
-                user.nickname_norm = None
+                if auto_generate_nickname_if_missing:
+                    if not user.nickname:
+                        generated, norm = await generate_unique_nickname(
+                            self._ctx.users, name=user.name, exclude_user_id=user.id
+                        )
+                        user.nickname = generated
+                        user.nickname_norm = norm
+                else:
+                    user.nickname = None
+                    user.nickname_norm = None
             else:
                 norm = validate_nickname(cleaned)
                 if await self._ctx.users.nickname_norm_exists(norm, exclude_user_id=user.id):
                     raise NicknameTakenError("nickname no disponible")
                 user.nickname = cleaned
                 user.nickname_norm = norm
+        elif auto_generate_nickname_if_missing and not user.nickname:
+            generated, norm = await generate_unique_nickname(
+                self._ctx.users, name=user.name, exclude_user_id=user.id
+            )
+            user.nickname = generated
+            user.nickname_norm = norm
         if roles is not None:
             user.roles = _validate_roles(roles)
         if status is not None:

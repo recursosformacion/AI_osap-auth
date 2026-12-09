@@ -50,7 +50,7 @@ class UpdateMeRequest(BaseModel):
     """Nombre y nickname del propio usuario (el de OIDC/Google es solo el valor inicial)."""
 
     name: str = Field(min_length=1, max_length=100)
-    nickname: str | None = Field(default=None, min_length=3, max_length=30)
+    nickname: str | None = Field(default=None, max_length=30)
 
 
 class ChangeEmailRequest(BaseModel):
@@ -243,7 +243,7 @@ class OnboardingRequest(BaseModel):
     """
 
     name: str = Field(min_length=2, max_length=120)
-    nickname: str = Field(min_length=3, max_length=30)
+    nickname: str | None = Field(default=None, max_length=30)
     terms_version: str
     privacy_version: str
     entity_id: str | None = None

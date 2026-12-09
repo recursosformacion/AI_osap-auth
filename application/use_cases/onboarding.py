@@ -9,6 +9,7 @@ from application.audit import audit
 from application.context import AuthContext
 from application.use_cases.entity_helpers import apply_onboarding_entity
 from application.use_cases.me import GetMeUseCase
+from application.use_cases.nickname_helper import generate_unique_nickname
 from domain.exceptions import (
     LegalVersionOutdatedError,
     NicknameTakenError,
@@ -45,7 +46,7 @@ class CompleteOnboardingUseCase:
         *,
         user_id: uuid.UUID,
         name: str,
-        nickname: str,
+        nickname: str | None = None,
         terms_version: str,
         privacy_version: str,
         ip: str | None,
@@ -61,13 +62,22 @@ class CompleteOnboardingUseCase:
             raise LegalVersionOutdatedError(
                 "las versiones legales han cambiado; vuelve a aceptarlas"
             )
-        norm = validate_nickname(nickname)
-
         user = await self._ctx.users.get_by_id(user_id)
         if user is None:
             raise UnauthorizedError("usuario no encontrado")
-        if await self._ctx.users.nickname_norm_exists(norm, exclude_user_id=user.id):
-            raise NicknameTakenError("nickname no disponible")
+
+        cleaned_nickname = (nickname or "").strip()
+        if cleaned_nickname:
+            norm = validate_nickname(cleaned_nickname)
+            if await self._ctx.users.nickname_norm_exists(norm, exclude_user_id=user.id):
+                raise NicknameTakenError("nickname no disponible")
+            final_nickname = cleaned_nickname
+        else:
+            final_nickname, norm = await generate_unique_nickname(
+                self._ctx.users,
+                name=name or user.name,
+                exclude_user_id=user.id,
+            )
 
         normalized_phone: str | None = None
         if phone is not None:
@@ -87,7 +97,7 @@ class CompleteOnboardingUseCase:
 
         now = datetime.now(UTC)
         user.name = name.strip()
-        user.nickname = nickname.strip()
+        user.nickname = final_nickname
         user.nickname_norm = norm
         if phone is not None:
             user.phone = normalized_phone

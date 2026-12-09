@@ -72,7 +72,7 @@ export const authApi = {
   },
   completeOnboarding(input: {
     name: string
-    nickname: string
+    nickname?: string
     terms_version: string
     privacy_version: string
     entity_id?: string

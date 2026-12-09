@@ -148,3 +148,62 @@ def test_freshly_created_user_requires_onboarding() -> None:
     )
     assert user.onboarding_required(terms_version=TERMS, privacy_version=PRIVACY) is True
 
+
+def test_slug_and_candidate_nicknames() -> None:
+    assert nick.slug_from_name("Miguel García") == "miguel_garcia"
+    assert nick.slug_from_name("  José Ángel  ") == "jose_angel"
+    assert nick.slug_from_name("12345") == "musico"
+
+    cands = list(nick.candidate_nicknames("Miguel García"))
+    assert cands[0] == "miguel_garcia"
+    assert cands[1] == "miguel_garcia2"
+    assert cands[2] == "miguel_garcia3"
+
+    short_cands = list(nick.candidate_nicknames("Al"))
+    assert short_cands[0] == "al1"
+    assert short_cands[1] == "al2"
+
+    reserved_cands = list(nick.candidate_nicknames("Admin"))
+    assert reserved_cands[0] == "admin1"
+
+
+def test_onboarding_autogenerates_unique_nickname_when_omitted(app: TestClient) -> None:
+    t1 = _login(app, "auto1@example.com")
+    r1 = app.post(
+        "/auth/onboarding",
+        json={"name": "Miguel García", "terms_version": TERMS, "privacy_version": PRIVACY},
+        headers=_auth(t1),
+    )
+    assert r1.status_code == 200, r1.text
+    assert r1.json()["nickname"] == "miguel_garcia"
+    assert r1.json()["onboarding"]["required"] is False
+
+    t2 = _login(app, "auto2@example.com")
+    r2 = app.post(
+        "/auth/onboarding",
+        json={"name": "Miguel García", "nickname": "", "terms_version": TERMS, "privacy_version": PRIVACY},
+        headers=_auth(t2),
+    )
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["nickname"] == "miguel_garcia2"
+
+    t3 = _login(app, "auto3@example.com")
+    r3 = app.post(
+        "/auth/onboarding",
+        json={"name": "Admin", "terms_version": TERMS, "privacy_version": PRIVACY},
+        headers=_auth(t3),
+    )
+    assert r3.status_code == 200, r3.text
+    assert r3.json()["nickname"] == "admin1"
+
+
+def test_patch_me_autogenerates_nickname_if_missing_and_preserves_existing(app: TestClient) -> None:
+    token = _login(app, "meauto@example.com")
+    r1 = app.patch("/auth/me", json={"name": "Laura Pérez"}, headers=_auth(token))
+    assert r1.status_code == 200, r1.text
+    assert r1.json()["nickname"] == "laura_perez"
+
+    r2 = app.patch("/auth/me", json={"name": "Laura P."}, headers=_auth(token))
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["nickname"] == "laura_perez"
+

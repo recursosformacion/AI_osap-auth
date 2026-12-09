@@ -59,7 +59,7 @@ export function OnboardingPage() {
     ?.authorize
   const [legal, setLegal] = useState<LegalCurrent | null>(null)
   const [name, setName] = useState(user?.name ?? '')
-  const [nickname, setNickname] = useState(user?.nickname ?? proposeNickname(user?.name))
+  const [nickname, setNickname] = useState(user?.nickname ?? '')
   const [phone, setPhone] = useState(user?.phone ?? '')
   const [terms, setTerms] = useState(user?.onboarding?.terms_accepted ?? false)
   const [privacy, setPrivacy] = useState(user?.onboarding?.privacy_accepted ?? false)
@@ -75,7 +75,7 @@ export function OnboardingPage() {
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
-  const step: Step = !name.trim() || !nickname.trim() ? 1 : entityMode === 'none' ? 2 : 3
+  const step: Step = !name.trim() ? 1 : entityMode === 'none' ? 2 : 3
   const filteredEntities = useMemo(() => {
     const needle = entitySearch.trim().toLowerCase()
     if (!needle) return entities
@@ -99,7 +99,7 @@ export function OnboardingPage() {
 
   useEffect(() => {
     setName((current) => current || user?.name || '')
-    setNickname((current) => current || user?.nickname || proposeNickname(user?.name))
+    setNickname((current) => current || user?.nickname || '')
   }, [user?.nickname, user?.name])
 
   useEffect(() => {
@@ -134,7 +134,7 @@ export function OnboardingPage() {
     try {
       await authApi.completeOnboarding({
         name: name.trim(),
-        nickname: nickname.trim(),
+        nickname: nickname.trim() || undefined,
         terms_version: legal.terms_version,
         privacy_version: legal.privacy_version,
         phone: phone.trim() || undefined,
@@ -227,7 +227,7 @@ export function OnboardingPage() {
                 <small>No se muestra públicamente; se usa para tu ficha interna.</small>
               </label>
               <label className="ob-field">
-                <span>Nickname público</span>
+                <span>Nickname público <em>opcional</em></span>
                 <div className="ob-input-prefix">
                   <span>@</span>
                   <input
@@ -236,11 +236,13 @@ export function OnboardingPage() {
                     minLength={3}
                     maxLength={30}
                     autoComplete="username"
-                    placeholder="tu_handle"
-                    required
+                    placeholder={proposeNickname(name || user?.name) || 'tu_handle'}
                   />
                 </div>
-                <small>3-30 caracteres: letras, números, guion o guion bajo.</small>
+                <small>
+                  3-30 caracteres (letras, números, guion o guion bajo). Si lo dejas vacío,
+                  generaremos uno único automáticamente a partir de tu nombre.
+                </small>
               </label>
               <label className="ob-field">
                 <span>Email de la cuenta</span>
