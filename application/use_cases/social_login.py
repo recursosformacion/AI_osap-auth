@@ -7,7 +7,8 @@ import hmac
 import json
 import time
 import urllib.parse
-from dataclasses import dataclass
+import uuid
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from application.audit import audit
@@ -130,6 +131,10 @@ class SocialLoginStartUseCase:
 @dataclass
 class SocialCallbackResult:
     redirect_uri: str
+    user_id: uuid.UUID | None = None
+    session_id: uuid.UUID | None = None
+    roles: list[str] = field(default_factory=list)
+    email_verified: bool = False
 
 
 class SocialLoginCallbackUseCase:
@@ -190,11 +195,18 @@ class SocialLoginCallbackUseCase:
                 query["state"] = [result.state]
             parts = list(url)
             parts[4] = urllib.parse.urlencode(query, doseq=True)
-            return SocialCallbackResult(redirect_uri=urllib.parse.urlunparse(parts))
+            _, _, sso_session_id = await self._create_session_with_id(user, ip, user_agent)
+            return SocialCallbackResult(
+                redirect_uri=urllib.parse.urlunparse(parts),
+                user_id=user.id,
+                session_id=sso_session_id,
+                roles=list(user.roles),
+                email_verified=bool(user.email_verified),
+            )
 
         # Sin contexto downstream: se ha creado/vinculado la cuenta. Entregamos la sesión
         # al return_to autorizado (o a la cuenta de auth si no hay return_to).
-        access, raw_refresh = await self._create_session(user, ip, user_agent)
+        access, raw_refresh, session_id = await self._create_session_with_id(user, ip, user_agent)
         fragment = urllib.parse.urlencode(
             {"access_token": access, "refresh_token": raw_refresh}
         )
@@ -205,11 +217,23 @@ class SocialLoginCallbackUseCase:
         ):
             target = f"{base}/auth/account"
         separator = "&" if "#" in target else "#"
-        return SocialCallbackResult(redirect_uri=f"{target}{separator}{fragment}")
+        return SocialCallbackResult(
+            redirect_uri=f"{target}{separator}{fragment}",
+            user_id=user.id,
+            session_id=session_id,
+            roles=list(user.roles),
+            email_verified=bool(user.email_verified),
+        )
 
     async def _create_session(
         self, user: User, ip: str | None, user_agent: str | None
     ) -> tuple[str, str]:
+        access, raw_refresh, _ = await self._create_session_with_id(user, ip, user_agent)
+        return access, raw_refresh
+
+    async def _create_session_with_id(
+        self, user: User, ip: str | None, user_agent: str | None
+    ) -> tuple[str, str, uuid.UUID]:
         raw_refresh = self._ctx.secret_generator.generate(48)
         session = Session.new(
             user_id=user.id,
@@ -227,7 +251,7 @@ class SocialLoginCallbackUseCase:
             scope="openid profile api:vote",
             ttl_seconds=self._ctx.settings.access_token_ttl_seconds,
         )
-        return access, raw_refresh
+        return access, raw_refresh, session.id
 
     async def _onboarding_redirect(
         self,

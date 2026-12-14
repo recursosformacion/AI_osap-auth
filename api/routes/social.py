@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from api.dependencies import client_ip, client_user_agent, get_ctx
+from api.sso_cookie import set_sso_cookie
 from application.context import AuthContext
 from application.use_cases.social_login import (
     SocialLoginCallbackUseCase,
@@ -60,4 +61,14 @@ async def social_callback(
             status_code=400,
             content={"error": exc.error, "error_description": exc.error_description},
         )
-    return RedirectResponse(result.redirect_uri, status_code=302)
+    res = RedirectResponse(result.redirect_uri, status_code=302)
+    if result.user_id is not None and result.session_id is not None:
+        set_sso_cookie(
+            res,
+            ctx,
+            user_id=result.user_id,
+            session_id=result.session_id,
+            roles=result.roles or ["user"],
+            email_verified=result.email_verified,
+        )
+    return res
