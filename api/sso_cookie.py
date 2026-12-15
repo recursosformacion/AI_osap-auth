@@ -1,8 +1,9 @@
-"""Cookie HttpOnly compartida entre *.openmusicrepository.com (SSO de 24 horas).
+"""Cookie HttpOnly compartida entre *.openmusicrepository.com (SSO deslizante de 4 horas).
 
 - Nombre: `osap_sso`
-- Caducidad fija: 1 día (86400 s), tanto en Max-Age de la cookie como en el claim `exp`
-  del JWT firmado con RS256 (audience `osap-sso`).
+- Caducidad por inactividad: 4 horas (14400 s), tanto en Max-Age de la cookie como en el
+  claim `exp` del JWT firmado con RS256 (audience `osap-sso`). Se renueva automáticamente
+  al detectar actividad (ventana deslizante cada ≥15 min).
 - Revocable de inmediato: `read_sso_session` comprueba en BD que la sesión (`jti`) no esté
   revocada y que el usuario siga activo. Al cerrar sesión se revoca en BD y se borra la cookie.
 """
@@ -20,7 +21,8 @@ from application.context import AuthContext
 from domain.entities.user import User
 
 SSO_COOKIE_NAME = "osap_sso"
-SSO_COOKIE_TTL_SECONDS = 86400  # 1 día exacto
+SSO_COOKIE_TTL_SECONDS = 4 * 3600  # 4 horas de inactividad (ventana deslizante)
+SSO_COOKIE_SLIDE_AFTER_SECONDS = 15 * 60  # Renovar si han pasado >= 15 min
 SSO_AUDIENCE = "osap-sso"
 
 
@@ -63,6 +65,33 @@ def set_sso_cookie(
         path="/",
         domain=_cookie_domain(ctx),
     )
+
+
+def maybe_slide_sso_cookie(
+    response: Response,
+    ctx: AuthContext,
+    *,
+    user: User,
+    claims: dict[str, Any],
+) -> bool:
+    """Extiende la cookie `osap_sso` otras 4h si han pasado ≥15 min desde su emisión."""
+    try:
+        exp = float(claims.get("exp") or 0)
+        session_id = uuid.UUID(str(claims["jti"]))
+    except Exception:
+        return False
+    remaining = exp - datetime.now(UTC).timestamp()
+    if remaining > SSO_COOKIE_TTL_SECONDS - SSO_COOKIE_SLIDE_AFTER_SECONDS:
+        return False
+    set_sso_cookie(
+        response,
+        ctx,
+        user_id=user.id,
+        session_id=session_id,
+        roles=list(user.roles),
+        email_verified=bool(user.email_verified),
+    )
+    return True
 
 
 def clear_sso_cookie(response: Response, ctx: AuthContext) -> None:

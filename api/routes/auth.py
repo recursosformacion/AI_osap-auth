@@ -18,7 +18,13 @@ from api.dependencies import (
     get_ctx,
     require_role,
 )
-from api.sso_cookie import SSO_COOKIE_NAME, clear_sso_cookie, read_sso_session, set_sso_cookie
+from api.sso_cookie import (
+    SSO_COOKIE_NAME,
+    clear_sso_cookie,
+    maybe_slide_sso_cookie,
+    read_sso_session,
+    set_sso_cookie,
+)
 from api.schemas import (
     AdminCreateUserRequest,
     AdminEntityCreate,
@@ -264,18 +270,18 @@ async def get_sso_session(
     request: Request,
     ctx: AuthContext = Depends(get_ctx),
 ) -> JSONResponse:
-    """Comprueba la cookie HttpOnly `osap_sso` (24h) para SSO silencioso entre subdominios."""
+    """Comprueba y renueva (ventana deslizante 4h) la cookie HttpOnly `osap_sso`."""
     found = await read_sso_session(request, ctx)
     if found is None:
         res = JSONResponse({"authenticated": False})
         if request.cookies.get(SSO_COOKIE_NAME):
             clear_sso_cookie(res, ctx)
         return res
-    user, _claims = found
+    user, claims = found
     me = await GetMeUseCase(ctx).execute(user.id)
     if me.onboarding_required:
         return JSONResponse({"authenticated": False})
-    return JSONResponse(
+    res = JSONResponse(
         {
             "authenticated": True,
             "user_id": str(user.id),
@@ -284,6 +290,8 @@ async def get_sso_session(
             "roles": list(user.roles),
         }
     )
+    maybe_slide_sso_cookie(res, ctx, user=user, claims=claims)
+    return res
 
 
 @router.post("/sso/logout", status_code=200)
