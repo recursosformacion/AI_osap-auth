@@ -278,8 +278,8 @@ async def get_sso_session(
             clear_sso_cookie(res, ctx)
         return res
     user, claims = found
-    me = await GetMeUseCase(ctx).execute(user.id)
-    if me.onboarding_required:
+    me = await GetMeUseCase(ctx).execute(user_id=user.id)
+    if me.get("onboarding_required"):
         return JSONResponse({"authenticated": False})
     res = JSONResponse(
         {
