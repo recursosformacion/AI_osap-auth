@@ -285,9 +285,9 @@ async def get_sso_session(
         {
             "authenticated": True,
             "user_id": str(user.id),
-            "name": user.name,
-            "email": user.email,
-            "roles": list(user.roles),
+            "name": me.get("name") or getattr(user, "name", None),
+            "email": me.get("email"),
+            "roles": list(me.get("roles") or getattr(user, "roles", [])),
         }
     )
     maybe_slide_sso_cookie(res, ctx, user=user, claims=claims)
